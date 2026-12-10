@@ -14,6 +14,7 @@ import {
   VolumeX,
   WifiOff,
   AlertTriangle,
+  Loader2,
 } from 'lucide-react';
 import { REGIONS } from '../data/swarmData';
 import { DIAL_CODES, formatElevation, localizeMetricText } from '../data/globalConfig';
@@ -78,6 +79,11 @@ export const MobileAlertsFooterSection: React.FC<
   ]);
   const [enrolled, setEnrolled] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [sendingSms, setSendingSms] = useState(false);
+  const [smsFeedback, setSmsFeedback] = useState<{
+    ok: boolean;
+    text: string;
+  } | null>(null);
   const [alertTriggerKey, setAlertTriggerKey] = useState(0);
   const [chimeEnabled, setChimeEnabled] = useState(true);
   const [showRouteDetails, setShowRouteDetails] = useState(false);
@@ -118,6 +124,7 @@ export const MobileAlertsFooterSection: React.FC<
     setDialCode(globalRegion.dialCode);
     setPhoneNumber(globalRegion.phonePlaceholder);
     setEnrolled(false);
+    setSmsFeedback(null);
   }, [globalRegion.id, globalRegion.dialCode, globalRegion.phonePlaceholder]);
 
   const toggleChannel = (channelId: string) => {
@@ -130,6 +137,15 @@ export const MobileAlertsFooterSection: React.FC<
     );
   };
 
+  const formatFullE164 = () => {
+    const trimmed = phoneNumber.trim();
+    if (trimmed.startsWith('+')) {
+      return `+${trimmed.replace(/\D/g, '')}`;
+    }
+    const localDigits = trimmed.replace(/\D/g, '').replace(/^0+/, '');
+    return `${dialCode}${localDigits}`;
+  };
+
   const triggerPhonePreview = () => {
     setAlertTriggerKey((prev) => prev + 1);
     if (chimeEnabled) {
@@ -137,7 +153,67 @@ export const MobileAlertsFooterSection: React.FC<
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleTestRealAlert = async () => {
+    triggerPhonePreview();
+    const digits = phoneNumber.replace(/\D/g, '');
+    if (digits.length < 7) {
+      setErrorMsg('Please enter a valid mobile number (at least 7 digits).');
+      return;
+    }
+    setErrorMsg('');
+
+    if (!channels.includes('SMS')) {
+      setSmsFeedback({
+        ok: true,
+        text: 'Preview alert triggered on phone mockup (enable SMS Alert channel to dispatch a real text).',
+      });
+      return;
+    }
+
+    setSendingSms(true);
+    setSmsFeedback(null);
+    try {
+      const res = await fetch('/api/send-sms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phoneNumber: formatFullE164(),
+          zoneCode: selectedRegion.zoneCode,
+          zoneName: selectedRegion.name,
+          crestEta: selectedRegion.crestEta,
+          waterDelta: selectedRegion.waterDelta,
+          evacuationShelter: selectedRegion.evacuationShelter,
+          evacuationRoute: selectedRegion.evacuationRoute,
+          meshCode: selectedRegion.meshCode,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        setSmsFeedback({
+          ok: true,
+          text: data.message || 'Real pre-flood alert SMS queued via Twilio.',
+        });
+      } else {
+        setSmsFeedback({
+          ok: false,
+          text: data.error || `SMS delivery failed (${res.status}).`,
+        });
+      }
+    } catch {
+      setSmsFeedback({
+        ok: false,
+        text: 'Network error reaching /api/send-sms.',
+      });
+    } finally {
+      setSendingSms(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const digits = phoneNumber.replace(/\D/g, '');
     if (digits.length < 7) {
@@ -145,8 +221,51 @@ export const MobileAlertsFooterSection: React.FC<
       return;
     }
     setErrorMsg('');
-    setEnrolled(true);
     triggerPhonePreview();
+    setSendingSms(true);
+    setSmsFeedback(null);
+
+    try {
+      const res = await fetch('/api/enroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phoneNumber: formatFullE164(),
+          zoneCode: selectedRegion.zoneCode,
+          zoneName: selectedRegion.name,
+          loraBand: globalRegion.loraBand,
+          channels,
+          evacuationShelter: selectedRegion.evacuationShelter,
+          meshCode: selectedRegion.meshCode,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        message?: string;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        setEnrolled(true);
+        setSmsFeedback({
+          ok: true,
+          text: data.message || 'Enrolled and confirmation SMS queued.',
+        });
+      } else {
+        setEnrolled(false);
+        setSmsFeedback({
+          ok: false,
+          text: data.error || `Enrollment SMS failed (${res.status}).`,
+        });
+      }
+    } catch {
+      setEnrolled(false);
+      setSmsFeedback({
+        ok: false,
+        text: 'Network error reaching /api/enroll.',
+      });
+    } finally {
+      setSendingSms(false);
+    }
   };
 
   const handleCopyMeshCode = () => {
@@ -294,16 +413,22 @@ export const MobileAlertsFooterSection: React.FC<
                 <div className="pt-2 flex flex-col sm:flex-row gap-3">
                   <button
                     type="submit"
-                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#4B4EFC] px-6 py-3.5 text-sm font-bold text-white shadow-pill hover:bg-[#3A3DE8] transition-all cursor-pointer"
+                    disabled={sendingSms}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-full bg-[#4B4EFC] px-6 py-3.5 text-sm font-bold text-white shadow-pill hover:bg-[#3A3DE8] disabled:opacity-65 transition-all cursor-pointer"
                   >
-                    <BellRing className="w-4 h-4" />
-                    {t.activateBtn}
+                    {sendingSms ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <BellRing className="w-4 h-4" />
+                    )}
+                    {sendingSms ? 'Dispatching SMS...' : t.activateBtn}
                   </button>
 
                   <button
                     type="button"
-                    onClick={triggerPhonePreview}
-                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#23262F] px-5 py-3.5 text-sm font-bold text-white hover:bg-[#FF5A5F] transition-colors cursor-pointer"
+                    disabled={sendingSms}
+                    onClick={handleTestRealAlert}
+                    className="inline-flex items-center justify-center gap-2 rounded-full bg-[#23262F] px-5 py-3.5 text-sm font-bold text-white hover:bg-[#FF5A5F] disabled:opacity-65 transition-colors cursor-pointer"
                   >
                     <Smartphone className="w-4 h-4" />
                     {t.testPhoneBtn}
@@ -311,22 +436,29 @@ export const MobileAlertsFooterSection: React.FC<
                 </div>
 
                 <AnimatePresence>
-                  {enrolled && (
+                  {smsFeedback && (
                     <motion.div
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0 }}
-                      className="rounded-2xl bg-[#10B981]/10 border border-[#10B981]/30 p-4 flex items-start gap-3"
+                      className={`rounded-2xl p-4 flex items-start gap-3 border ${
+                        smsFeedback.ok
+                          ? 'bg-[#10B981]/10 border-[#10B981]/30'
+                          : 'bg-[#FF5A5F]/10 border-[#FF5A5F]/35'
+                      }`}
                     >
-                      <CheckCircle2 className="w-5 h-5 text-[#10B981] shrink-0 mt-0.5" />
+                      {smsFeedback.ok ? (
+                        <CheckCircle2 className="w-5 h-5 text-[#10B981] shrink-0 mt-0.5" />
+                      ) : (
+                        <AlertTriangle className="w-5 h-5 text-[#FF5A5F] shrink-0 mt-0.5" />
+                      )}
                       <div className="text-xs sm:text-sm text-[#23262F]">
-                        <strong className="block font-bold">
-                          Early Warnings Active for {selectedRegion.zoneCode} ({selectedRegion.name})
-                        </strong>
-                        <span>
-                          Registered <strong>{dialCode} {phoneNumber}</strong> via{' '}
-                          {channels.join(', ')} ({globalRegion.loraBand}). Live alert dispatched to preview device.
-                        </span>
+                        {enrolled && smsFeedback.ok && (
+                          <strong className="block font-bold mb-0.5">
+                            Early Warnings Active for {selectedRegion.zoneCode} ({selectedRegion.name})
+                          </strong>
+                        )}
+                        <span>{smsFeedback.text}</span>
                       </div>
                     </motion.div>
                   )}

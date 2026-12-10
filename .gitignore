@@ -17,6 +17,8 @@ dist-ssr
 # Environment & IDE
 .env
 .env.*
+!.env.example
+.vercel
 .vscode/*
 !.vscode/extensions.json
 .idea
