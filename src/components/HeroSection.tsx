@@ -1,5 +1,5 @@
 import React from 'react';
-import { motion } from 'framer-motion';
+import { motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
 import { BellRing, Radio, ShieldCheck } from 'lucide-react';
 import { useGlobal } from '../context/GlobalContext';
 
@@ -13,9 +13,26 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onSimulateBlackout,
 }) => {
   const { t, region } = useGlobal();
+  const mouseX = useMotionValue(0);
+  const mouseY = useMotionValue(0);
+  const smoothX = useSpring(mouseX, { stiffness: 70, damping: 20 });
+  const smoothY = useSpring(mouseY, { stiffness: 70, damping: 20 });
+
+  const sunShiftX = useTransform(smoothX, [-0.5, 0.5], [-14, 14]);
+  const sunShiftY = useTransform(smoothY, [-0.5, 0.5], [-8, 8]);
+  const ridgeShiftX = useTransform(smoothX, [-0.5, 0.5], [10, -10]);
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    mouseX.set((e.clientX - rect.left) / rect.width - 0.5);
+    mouseY.set((e.clientY - rect.top) / rect.height - 0.5);
+  };
+
   return (
     <section
       id="top"
+      onMouseMove={handleMouseMove}
       className="relative overflow-hidden bg-[#F4F4F2] pt-24 sm:pt-28 lg:pt-28 pb-0"
     >
       {/* Subtle Atmospheric Sunrise Sky Wash */}
@@ -70,23 +87,29 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           transition={{ duration: 0.6, delay: 0.24 }}
           className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-3.5"
         >
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.03, y: -2 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 22 }}
             onClick={onRegisterAlerts}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-full bg-[#4B4EFC] px-7 py-3.5 text-sm font-bold text-white shadow-pill hover:bg-[#3A3DE8] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-full bg-[#4B4EFC] px-7 py-3.5 text-sm font-bold text-white shadow-pill hover:bg-[#3A3DE8] transition-colors cursor-pointer"
           >
             <BellRing className="w-4 h-4" />
             {t.heroBtnRegister}
-          </button>
+          </motion.button>
 
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.03, y: -2 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 22 }}
             onClick={onSimulateBlackout}
-            className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-sm font-bold text-[#23262F] border border-[#23262F]/15 shadow-sm hover:border-[#FF5A5F] hover:text-[#FF5A5F] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2.5 rounded-full bg-white px-7 py-3.5 text-sm font-bold text-[#23262F] border border-[#23262F]/15 shadow-sm hover:border-[#FF5A5F] hover:text-[#FF5A5F] transition-colors cursor-pointer"
           >
             <Radio className="w-4 h-4 text-[#FF5A5F]" />
             {t.heroBtnSimulate}
-          </button>
+          </motion.button>
         </motion.div>
 
         <motion.div
@@ -128,21 +151,53 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           {/* Warm Horizon Sky Glow */}
           <rect width="1440" height="420" fill="url(#heroSky)" />
 
-          {/* Rising Sun */}
-          <motion.circle
-            cx="720"
-            cy="215"
-            r="96"
-            fill="#F9D8A7"
-            initial={{ cy: 235, opacity: 0.8 }}
-            animate={{ cy: 215, opacity: 1 }}
-            transition={{ duration: 1.4, ease: 'easeOut' }}
-          />
-          <circle cx="720" cy="215" r="126" fill="#F9D8A7" fillOpacity="0.28" />
+          {/* Rising Sun with Gentle Pointer Parallax */}
+          <motion.g style={{ x: sunShiftX, y: sunShiftY }}>
+            <motion.circle
+              cx="720"
+              cy="215"
+              r="96"
+              fill="#F9D8A7"
+              initial={{ cy: 235, opacity: 0.8 }}
+              animate={{ cy: 215, opacity: 1 }}
+              transition={{ duration: 1.4, ease: 'easeOut' }}
+            />
+            <motion.circle
+              cx="720"
+              cy="215"
+              r="126"
+              fill="#F9D8A7"
+              fillOpacity="0.28"
+              initial={{ r: 120 }}
+              animate={{ r: [120, 134, 120] }}
+              transition={{ duration: 6, repeat: Infinity, ease: 'easeInOut' }}
+            />
+          </motion.g>
+
+          {/* Drifting Atmospheric Clouds */}
+          <motion.g
+            opacity="0.72"
+            animate={{ x: [-24, 34, -24] }}
+            transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <rect x="210" y="138" width="96" height="18" rx="9" fill="#FFFFFF" />
+            <circle cx="244" cy="136" r="14" fill="#FFFFFF" />
+            <circle cx="270" cy="138" r="11" fill="#FFFFFF" />
+          </motion.g>
+          <motion.g
+            opacity="0.65"
+            animate={{ x: [28, -32, 28] }}
+            transition={{ duration: 22, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <rect x="1060" y="128" width="112" height="18" rx="9" fill="#FFFFFF" />
+            <circle cx="1102" cy="126" r="15" fill="#FFFFFF" />
+            <circle cx="1132" cy="129" r="11" fill="#FFFFFF" />
+          </motion.g>
 
           {/* Distant Mountain Range */}
-          <path
-            d="M0 265L165 162L335 240L520 128L710 232L905 118L1110 226L1290 144L1440 238V335H0V265Z"
+          <motion.path
+            style={{ x: ridgeShiftX }}
+            d="M-30 265L165 162L335 240L520 128L710 232L905 118L1110 226L1290 144L1470 238V335H-30V265Z"
             fill="#6FA8DC"
             fillOpacity="0.38"
           />
@@ -271,6 +326,29 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             animate={{ strokeDashoffset: [0, -48] }}
             transition={{ duration: 3, repeat: Infinity, ease: 'linear' }}
           />
+
+          {/* Live Mesh Telemetry Packets Hopping Buoy -> Buoy -> Mast */}
+          {[0, 1.4].map((delay) => (
+            <motion.circle
+              key={`hero-pkt-${delay}`}
+              r="4"
+              fill="#4B4EFC"
+              stroke="#FFFFFF"
+              strokeWidth="1.5"
+              initial={{ cx: 490, cy: 386, opacity: 0 }}
+              animate={{
+                cx: [490, 688, 922, 1276],
+                cy: [386, 338, 365, 226],
+                opacity: [0, 1, 1, 0],
+              }}
+              transition={{
+                duration: 2.8,
+                delay,
+                repeat: Infinity,
+                ease: 'linear',
+              }}
+            />
+          ))}
 
           {/* Bio-Inspired Floating Sensor Buoys */}
           {[

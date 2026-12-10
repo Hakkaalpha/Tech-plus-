@@ -84,6 +84,8 @@ export const MobileAlertsFooterSection: React.FC<
   const [copiedCode, setCopiedCode] = useState(false);
   const [phoneTab, setPhoneTab] = useState<'alert' | 'radar'>('alert');
   const [sosBroadcasting, setSosBroadcasting] = useState(false);
+  const [sosPeople, setSosPeople] = useState<'1' | '2-4' | '5+'>('2-4');
+  const [sosPriority, setSosPriority] = useState<'SAFE' | 'MEDICAL' | 'BOAT'>('BOAT');
 
   const baseRegion =
     REGIONS.find((r) => r.id === selectedZoneId) ?? REGIONS[3];
@@ -502,62 +504,140 @@ export const MobileAlertsFooterSection: React.FC<
                         </AnimatePresence>
                       </motion.div>
                     ) : (
-                      /* Offline Mesh SOS Radar View */
+                      /* Offline Mesh SOS Radar & Zero-Internet Beacon Matrix View */
                       <motion.div
                         key="sos-radar"
                         initial={{ opacity: 0, y: 8 }}
                         animate={{ opacity: 1, y: 0 }}
-                        className="mt-3.5 rounded-2xl bg-[#2B3270]/85 border border-white/12 p-4"
+                        className="mt-3.5 rounded-2xl bg-[#2B3270]/90 border border-white/12 p-3.5"
                       >
                         <div className="flex items-center justify-between text-[10px] font-mono">
                           <span className="text-[#F9D8A7] font-bold">
-                            LOCAL MESH PEERS
+                            OFFLINE SOS PACKET
                           </span>
                           <span className="text-[#10B981] font-bold">
                             3 RELAYS LOCKED
                           </span>
                         </div>
 
-                        <div className="my-3 flex justify-center">
+                        {/* Citizen Triage Controls */}
+                        <div className="mt-2 grid grid-cols-2 gap-1.5 text-[9px] font-bold">
+                          <div className="flex gap-1 bg-white/8 p-0.5 rounded-lg">
+                            {(['1', '2-4', '5+'] as const).map((cnt) => (
+                              <button
+                                key={cnt}
+                                type="button"
+                                onClick={() => setSosPeople(cnt)}
+                                className={`flex-1 rounded-md py-1 cursor-pointer ${
+                                  sosPeople === cnt
+                                    ? 'bg-[#4B4EFC] text-white'
+                                    : 'text-white/65'
+                                }`}
+                              >
+                                {cnt}p
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex gap-1 bg-white/8 p-0.5 rounded-lg">
+                            {(['SAFE', 'MEDICAL', 'BOAT'] as const).map((pr) => (
+                              <button
+                                key={pr}
+                                type="button"
+                                onClick={() => setSosPriority(pr)}
+                                className={`flex-1 rounded-md py-1 cursor-pointer ${
+                                  sosPriority === pr
+                                    ? 'bg-[#FF5A5F] text-white'
+                                    : 'text-white/65'
+                                }`}
+                              >
+                                {pr}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="my-2.5 flex items-center justify-between gap-2">
                           <svg
-                            viewBox="0 0 180 140"
-                            className="w-44 h-32"
+                            viewBox="0 0 180 120"
+                            className="w-32 h-24 shrink-0"
                             aria-hidden="true"
                           >
-                            <circle cx="90" cy="70" r="56" stroke="#6FA8DC" strokeOpacity="0.22" strokeWidth="1" fill="none" />
-                            <circle cx="90" cy="70" r="34" stroke="#6FA8DC" strokeOpacity="0.3" strokeWidth="1" fill="none" />
+                            <circle cx="90" cy="60" r="48" stroke="#6FA8DC" strokeOpacity="0.22" strokeWidth="1" fill="none" />
+                            <circle cx="90" cy="60" r="28" stroke="#6FA8DC" strokeOpacity="0.3" strokeWidth="1" fill="none" />
                             {sosBroadcasting && (
                               <motion.circle
                                 cx="90"
-                                cy="70"
+                                cy="60"
                                 r="12"
                                 stroke="#FF5A5F"
                                 strokeWidth="2"
                                 fill="none"
                                 initial={{ r: 10, opacity: 0.9 }}
-                                animate={{ r: [10, 56], opacity: [0.9, 0] }}
-                                transition={{ duration: 1.5, repeat: Infinity }}
+                                animate={{ r: [10, 48], opacity: [0.9, 0] }}
+                                transition={{ duration: 1.4, repeat: Infinity }}
                               />
                             )}
-                            <line x1="90" y1="70" x2="46" y2="34" stroke="#4B4EFC" strokeWidth="1.5" strokeDasharray="3 3" />
-                            <line x1="90" y1="70" x2="140" y2="42" stroke="#10B981" strokeWidth="1.5" strokeDasharray="3 3" />
-                            <line x1="90" y1="70" x2="132" y2="108" stroke="#F9D8A7" strokeWidth="1.5" strokeDasharray="3 3" />
-                            <circle cx="46" cy="34" r="5" fill="#4B4EFC" />
-                            <circle cx="140" cy="42" r="5" fill="#10B981" />
-                            <circle cx="132" cy="108" r="5" fill="#F9D8A7" />
+                            <line x1="90" y1="60" x2="46" y2="28" stroke="#4B4EFC" strokeWidth="1.5" strokeDasharray="3 3" />
+                            <line x1="90" y1="60" x2="140" y2="36" stroke="#10B981" strokeWidth="1.5" strokeDasharray="3 3" />
+                            <line x1="90" y1="60" x2="132" y2="96" stroke="#F9D8A7" strokeWidth="1.5" strokeDasharray="3 3" />
+                            <circle cx="46" cy="28" r="4.5" fill="#4B4EFC" />
+                            <circle cx="140" cy="36" r="4.5" fill="#10B981" />
+                            <circle cx="132" cy="96" r="4.5" fill="#F9D8A7" />
                             <circle
                               cx="90"
-                              cy="70"
-                              r="7"
+                              cy="60"
+                              r="6.5"
                               fill={sosBroadcasting ? '#FF5A5F' : '#FFFFFF'}
                             />
                           </svg>
+
+                          {/* Deterministic Zero-Internet Rescue Matrix */}
+                          <div className="rounded-xl bg-white p-1.5 shrink-0">
+                            <svg
+                              width="56"
+                              height="56"
+                              viewBox="0 0 7 7"
+                              aria-label="Offline rescue beacon optical matrix"
+                            >
+                              {Array.from({ length: 49 }).map((_, idx) => {
+                                const r = Math.floor(idx / 7);
+                                const c = idx % 7;
+                                const corner =
+                                  (r < 2 && c < 2) ||
+                                  (r < 2 && c > 4) ||
+                                  (r > 4 && c < 2);
+                                const seed =
+                                  selectedRegion.meshCode.charCodeAt(
+                                    idx % selectedRegion.meshCode.length
+                                  ) +
+                                  sosPeople.charCodeAt(0) +
+                                  sosPriority.charCodeAt(0);
+                                const filled = corner || (seed + r * 3 + c * 5) % 2 === 0;
+                                return filled ? (
+                                  <rect
+                                    key={idx}
+                                    x={c}
+                                    y={r}
+                                    width="1"
+                                    height="1"
+                                    fill={corner ? '#4B4EFC' : '#23262F'}
+                                  />
+                                ) : null;
+                              })}
+                            </svg>
+                          </div>
                         </div>
+
+                        {sosBroadcasting && (
+                          <div className="mb-2 rounded-lg bg-[#0E1128] px-2.5 py-1.5 font-mono text-[9px] text-[#6FA8DC] truncate">
+                            TX [{selectedRegion.zoneCode}|{sosPeople}|{sosPriority}] → RELAY_08
+                          </div>
+                        )}
 
                         <button
                           type="button"
                           onClick={() => setSosBroadcasting((prev) => !prev)}
-                          className={`w-full rounded-xl py-2.5 px-3 text-xs font-bold transition-colors cursor-pointer ${
+                          className={`w-full rounded-xl py-2 px-3 text-xs font-bold transition-colors cursor-pointer ${
                             sosBroadcasting
                               ? 'bg-[#FF5A5F] text-white'
                               : 'bg-white text-[#23262F] hover:bg-[#F9D8A7]'

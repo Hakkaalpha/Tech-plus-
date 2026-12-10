@@ -5,6 +5,7 @@ import { HeroSection } from './components/HeroSection';
 import { TelemetrySplitSection } from './components/TelemetrySplitSection';
 import { SwarmWalkthroughModal } from './components/SwarmWalkthroughModal';
 import { MeshSimulatorSection } from './components/MeshSimulatorSection';
+import { FloodTimeMachineSection } from './components/FloodTimeMachineSection';
 import { FloodScenariosSection } from './components/FloodScenariosSection';
 import { RegionalRiskMapSection } from './components/RegionalRiskMapSection';
 import { PreparednessGuideSection } from './components/PreparednessGuideSection';
@@ -112,6 +113,8 @@ export function App() {
           onSyncPrimaryFlood={handleSyncPrimaryFlood}
           onResetMesh={handleResetMesh}
         />
+
+        <FloodTimeMachineSection />
 
         <FloodScenariosSection />
 

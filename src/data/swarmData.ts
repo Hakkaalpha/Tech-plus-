@@ -246,6 +246,12 @@ export const MESH_EDGES: MeshEdge[] = [
 
 export type BioRoutingMode = 'ant-colony' | 'slime-mold';
 
+export interface ReserveBuoy {
+  id: string;
+  x: number;
+  y: number;
+}
+
 export interface RouteResult {
   gatewayPath: string[];
   rescuePath: string[];
@@ -253,6 +259,7 @@ export interface RouteResult {
   rescueBackupPath: string[];
   activeEdgeKeys: string[];
   backupEdgeKeys: string[];
+  dynamicEdges: MeshEdge[];
   deliveryPct: number;
   rerouteLatencySec: number;
   activeHops: number;
@@ -284,16 +291,74 @@ function getDynamicEdgeCost(
   return base;
 }
 
+function buildCombinedEdges(
+  nodePositions?: Record<string, { x: number; y: number }>,
+  extraBuoys: ReserveBuoy[] = []
+): { allEdges: MeshEdge[]; dynamicEdges: MeshEdge[] } {
+  const dynamicEdges: MeshEdge[] = [];
+  if (extraBuoys.length === 0) {
+    return { allEdges: MESH_EDGES, dynamicEdges };
+  }
+
+  const allTargets: { id: string; x: number; y: number }[] = [
+    ...MESH_NODES.map((n) => ({
+      id: n.id,
+      x: nodePositions?.[n.id]?.x ?? n.x,
+      y: nodePositions?.[n.id]?.y ?? n.y,
+    })),
+    {
+      id: GATEWAY_NODE.id,
+      x: nodePositions?.[GATEWAY_NODE.id]?.x ?? GATEWAY_NODE.x,
+      y: nodePositions?.[GATEWAY_NODE.id]?.y ?? GATEWAY_NODE.y,
+    },
+    {
+      id: RESCUE_NODE.id,
+      x: nodePositions?.[RESCUE_NODE.id]?.x ?? RESCUE_NODE.x,
+      y: nodePositions?.[RESCUE_NODE.id]?.y ?? RESCUE_NODE.y,
+    },
+    ...extraBuoys.map((b) => ({
+      id: b.id,
+      x: nodePositions?.[b.id]?.x ?? b.x,
+      y: nodePositions?.[b.id]?.y ?? b.y,
+    })),
+  ];
+
+  const seen = new Set<string>();
+  for (const buoy of extraBuoys) {
+    const bx = nodePositions?.[buoy.id]?.x ?? buoy.x;
+    const by = nodePositions?.[buoy.id]?.y ?? buoy.y;
+    for (const target of allTargets) {
+      if (target.id === buoy.id) continue;
+      const dist = Math.hypot(target.x - bx, target.y - by);
+      if (dist <= 295) {
+        const key = edgeKey(buoy.id, target.id);
+        if (!seen.has(key)) {
+          seen.add(key);
+          dynamicEdges.push({
+            from: buoy.id,
+            to: target.id,
+            distanceM: Math.round(dist * 1.2),
+            bandwidthKbps: 165,
+          });
+        }
+      }
+    }
+  }
+
+  return { allEdges: [...MESH_EDGES, ...dynamicEdges], dynamicEdges };
+}
+
 function findShortestPath(
   starts: string[],
   target: string,
   disabledIds: Set<string>,
+  edges: MeshEdge[],
   nodePositions?: Record<string, { x: number; y: number }>,
   penalizedEdges?: Set<string>
 ): string[] {
   const adjacency = new Map<string, { next: string; cost: number }[]>();
 
-  for (const edge of MESH_EDGES) {
+  for (const edge of edges) {
     if (disabledIds.has(edge.from) || disabledIds.has(edge.to)) continue;
     const cost = getDynamicEdgeCost(edge, nodePositions, penalizedEdges);
     if (!adjacency.has(edge.from)) adjacency.set(edge.from, []);
@@ -359,19 +424,27 @@ export function computeSwarmRoutes(
   disabledIds: Set<string>,
   towerOffline: boolean,
   mode: BioRoutingMode = 'ant-colony',
-  nodePositions?: Record<string, { x: number; y: number }>
+  nodePositions?: Record<string, { x: number; y: number }>,
+  extraBuoys: ReserveBuoy[] = []
 ): RouteResult {
+  const { allEdges, dynamicEdges } = buildCombinedEdges(
+    nodePositions,
+    extraBuoys
+  );
+
   // Upstream origins try both N1 & N2 so either tributary feeds the mesh
   const gatewayPath = findShortestPath(
     ['N1', 'N2'],
     'GW',
     disabledIds,
+    allEdges,
     nodePositions
   );
   const rescuePath = findShortestPath(
     ['N2', 'N1'],
     'RB',
     disabledIds,
+    allEdges,
     nodePositions
   );
 
@@ -392,6 +465,7 @@ export function computeSwarmRoutes(
       ['N2', 'N1'],
       'GW',
       disabledIds,
+      allEdges,
       nodePositions,
       gwPrimaryEdges
     );
@@ -399,6 +473,7 @@ export function computeSwarmRoutes(
       ['N1', 'N2'],
       'RB',
       disabledIds,
+      allEdges,
       nodePositions,
       rbPrimaryEdges
     );
@@ -457,6 +532,7 @@ export function computeSwarmRoutes(
     rescueBackupPath,
     activeEdgeKeys: Array.from(primaryEdges),
     backupEdgeKeys: Array.from(backupEdges),
+    dynamicEdges,
     deliveryPct,
     rerouteLatencySec,
     activeHops: totalHops,

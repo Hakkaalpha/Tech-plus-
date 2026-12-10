@@ -41,6 +41,17 @@ Build for production:
 npm run build
 ```
 
+## Deploy to Vercel via GitHub
+
+This repository includes [vercel.json](./vercel.json) configured for Vite SPA routing and immutable asset caching:
+
+1. Import **Hakkaalpha/Tech-plus-** in [Vercel](https://vercel.com/new).
+2. Keep **Framework Preset** as `Vite` and **Root Directory** as `./`.
+3. Build settings auto-detect:
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+4. Click **Deploy**. Every push to `main` triggers an automatic production build.
+
 ---
 
 Built by **Team Tech Plus**.

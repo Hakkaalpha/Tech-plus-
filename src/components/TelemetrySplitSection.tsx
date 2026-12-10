@@ -83,9 +83,10 @@ export const TelemetrySplitSection: React.FC<TelemetrySplitSectionProps> = ({
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
+            whileHover={{ y: -6, scale: 1.015 }}
             viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.5, delay: 0.05 }}
-            className="rounded-2xl bg-white p-8 shadow-card border border-[#23262F]/5 text-center"
+            transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+            className="rounded-2xl bg-white p-8 shadow-card hover:shadow-card-hover border border-[#23262F]/5 text-center transition-shadow"
           >
             <div className="font-display text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#4B4EFC]">
               <AnimatedCounter target={99.98} decimals={2} suffix="%" />
@@ -98,9 +99,10 @@ export const TelemetrySplitSection: React.FC<TelemetrySplitSectionProps> = ({
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
+            whileHover={{ y: -6, scale: 1.015 }}
             viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.5, delay: 0.14 }}
-            className="rounded-2xl bg-white p-8 shadow-card border border-[#23262F]/5 text-center"
+            transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+            className="rounded-2xl bg-white p-8 shadow-card hover:shadow-card-hover border border-[#23262F]/5 text-center transition-shadow"
           >
             <div className="font-display text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#4B4EFC]">
               <AnimatedCounter target={4.2} decimals={1} prefix="< " suffix="s" />
@@ -113,9 +115,10 @@ export const TelemetrySplitSection: React.FC<TelemetrySplitSectionProps> = ({
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
+            whileHover={{ y: -6, scale: 1.015 }}
             viewport={{ once: true, amount: 0.3 }}
-            transition={{ duration: 0.5, delay: 0.22 }}
-            className="rounded-2xl bg-white p-8 shadow-card border border-[#23262F]/5 text-center"
+            transition={{ type: 'spring', stiffness: 280, damping: 22 }}
+            className="rounded-2xl bg-white p-8 shadow-card hover:shadow-card-hover border border-[#23262F]/5 text-center transition-shadow"
           >
             <div className="font-display text-4xl sm:text-5xl font-extrabold tracking-[-0.03em] text-[#4B4EFC]">
               <AnimatedCounter target={100} decimals={0} suffix="%" />

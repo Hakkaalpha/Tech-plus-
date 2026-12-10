@@ -14,6 +14,9 @@ import {
   Waves,
   CloudRain,
   Gauge,
+  PlusCircle,
+  Flame,
+  Volume2,
 } from 'lucide-react';
 import {
   GATEWAY_NODE,
@@ -24,6 +27,7 @@ import {
   computeSwarmRoutes,
   type BioRoutingMode,
   type MeshNode,
+  type ReserveBuoy,
 } from '../data/swarmData';
 import {
   formatElevation,
@@ -62,6 +66,39 @@ function buildDefaultNodeCoords(): Record<string, { x: number; y: number }> {
   return coords;
 }
 
+function playCommunitySirenSweep() {
+  try {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext })
+        .webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.linearRampToValueAtTime(920, now + 0.55);
+    osc.frequency.linearRampToValueAtTime(520, now + 1.1);
+    osc.frequency.linearRampToValueAtTime(920, now + 1.65);
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.exponentialRampToValueAtTime(0.055, now + 0.12);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 1.7);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 1.75);
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 2000);
+  } catch {
+    // Ignore audio context restriction
+  }
+}
+
 export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
   stormActive,
   onToggleStorm,
@@ -77,6 +114,9 @@ export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
   const [customPositions, setCustomPositions] = useState<
     Record<string, { x: number; y: number }>
   >(buildDefaultNodeCoords);
+  const [reserveBuoys, setReserveBuoys] = useState<ReserveBuoy[]>([]);
+  const [showHeatmap, setShowHeatmap] = useState(true);
+  const [sirenActiveKey, setSirenActiveKey] = useState(0);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [eventLog, setEventLog] = useState<MeshLogEntry[]>([
     {
@@ -125,9 +165,10 @@ export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
         disabledNodes,
         stormActive,
         routingMode,
-        customPositions
+        customPositions,
+        reserveBuoys
       ),
-    [disabledNodes, stormActive, routingMode, customPositions]
+    [disabledNodes, stormActive, routingMode, customPositions, reserveBuoys]
   );
 
   const gwEdges = useMemo(() => {
@@ -224,9 +265,35 @@ export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
     );
   };
 
+  const handleDeployReserveBuoy = () => {
+    if (reserveBuoys.length >= 2) {
+      pushLog('Maximum 2 reserve relay buoys deployed. Drag B1/B2 to reposition.', 'info');
+      return;
+    }
+    const id = reserveBuoys.length === 0 ? 'B1' : 'B2';
+    const spawn =
+      reserveBuoys.length === 0 ? { x: 545, y: 205 } : { x: 705, y: 205 };
+    setReserveBuoys((prev) => [...prev, { id, ...spawn }]);
+    setCustomPositions((prev) => ({ ...prev, [id]: spawn }));
+    pushLog(
+      `Air-dropped Reserve Relay Buoy ${id} — auto-linking peers within sub-GHz range.`,
+      'heal'
+    );
+  };
+
+  const handleTriggerSiren = () => {
+    setSirenActiveKey((prev) => prev + 1);
+    playCommunitySirenSweep();
+    pushLog(
+      `110 dB community flood siren sweep broadcast via ${region.loraBand} beacons.`,
+      'alert'
+    );
+  };
+
   const handleFullReset = () => {
     setSurgeLevelM(0.6);
     setCustomPositions(buildDefaultNodeCoords());
+    setReserveBuoys([]);
     onResetMesh();
     pushLog('Mesh restored: all 12 sensor nodes reset to nominal positions.', 'info');
   };
@@ -291,6 +358,13 @@ export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
     setDraggingId(null);
     if (state && state.nodeId === nodeId) {
       if (!state.moved) {
+        if (nodeId.startsWith('B')) {
+          pushLog(
+            `Reserve Buoy ${nodeId} relaying live packets. Drag anywhere to bridge gaps.`,
+            'info'
+          );
+          return;
+        }
         const willFlood = !disabledNodes.has(nodeId);
         onToggleNode(nodeId);
         pushLog(
@@ -403,8 +477,42 @@ export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
 
               <button
                 type="button"
+                onClick={handleDeployReserveBuoy}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#10B981] px-4 py-2 text-xs font-bold text-white hover:bg-[#059669] shadow-sm transition-colors cursor-pointer"
+              >
+                <PlusCircle className="w-3.5 h-3.5" />
+                {reserveBuoys.length < 2
+                  ? `+ Deploy Reserve Buoy (${reserveBuoys.length}/2)`
+                  : '2/2 Buoys Deployed'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowHeatmap((prev) => !prev)}
+                aria-pressed={showHeatmap}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-xs font-bold transition-colors cursor-pointer border ${
+                  showHeatmap
+                    ? 'bg-[#4B4EFC]/12 text-[#4B4EFC] border-[#4B4EFC]/35'
+                    : 'bg-[#F4F4F2] text-[#23262F]/75 border-transparent'
+                }`}
+              >
+                <Flame className="w-3.5 h-3.5" />
+                Pheromone Map
+              </button>
+
+              <button
+                type="button"
+                onClick={handleTriggerSiren}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#FF5A5F]/12 text-[#FF5A5F] border border-[#FF5A5F]/30 px-3.5 py-2 text-xs font-bold hover:bg-[#FF5A5F] hover:text-white transition-colors cursor-pointer"
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                110 dB Siren
+              </button>
+
+              <button
+                type="button"
                 onClick={handleFullReset}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F2] px-4 py-2.5 text-xs font-bold text-[#23262F] hover:bg-[#E7E7E2] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#F4F4F2] px-4 py-2 text-xs font-bold text-[#23262F] hover:bg-[#E7E7E2] transition-colors cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Reset Mesh
@@ -560,7 +668,62 @@ export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
                 aria-label="Interactive bio-inspired mesh network simulator with draggable sensor nodes"
               >
                 {/* Terrain Zone Backdrops */}
+                <defs>
+                  <radialGradient id="pheromoneActiveGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#4B4EFC" stopOpacity="0.26" />
+                    <stop offset="100%" stopColor="#4B4EFC" stopOpacity="0" />
+                  </radialGradient>
+                  <radialGradient id="pheromoneEvapGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#FF5A5F" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="#FF5A5F" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
                 <rect x="0" y="0" width="920" height="490" fill="#F4F4F2" />
+
+                {/* ACO Pheromone Intensity Heatmap Overlay */}
+                {showHeatmap &&
+                  MESH_NODES.map((node) => {
+                    const pos = customPositions[node.id] ?? { x: node.x, y: node.y };
+                    const isDisabled = disabledNodes.has(node.id);
+                    const isActive = !isDisabled && activeNodeSet.has(node.id);
+                    if (!isDisabled && !isActive) return null;
+                    return (
+                      <circle
+                        key={`heat-${node.id}`}
+                        cx={pos.x}
+                        cy={pos.y}
+                        r={isDisabled ? 42 : 52}
+                        fill={
+                          isDisabled
+                            ? 'url(#pheromoneEvapGlow)'
+                            : 'url(#pheromoneActiveGlow)'
+                        }
+                        className="pointer-events-none"
+                      />
+                    );
+                  })}
+
+                {/* 110 dB Community Siren Acoustic Shockwaves */}
+                {sirenActiveKey > 0 &&
+                  [
+                    { x: 630, y: 112 },
+                    { x: 650, y: 396 },
+                    { x: RESCUE_NODE.x, y: RESCUE_NODE.y },
+                  ].map((s, idx) => (
+                    <motion.circle
+                      key={`siren-${sirenActiveKey}-${idx}`}
+                      cx={s.x}
+                      cy={s.y}
+                      r="14"
+                      stroke="#FF5A5F"
+                      strokeWidth="2.5"
+                      fill="none"
+                      initial={{ r: 12, opacity: 0.95 }}
+                      animate={{ r: [12, 125], opacity: [0.95, 0] }}
+                      transition={{ duration: 1.6, delay: idx * 0.15, ease: 'easeOut' }}
+                      className="pointer-events-none"
+                    />
+                  ))}
 
                 {/* Upper North Ridge Terrain Band */}
                 <path
@@ -663,8 +826,8 @@ export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
                   </text>
                 </g>
 
-                {/* Base Mesh Links */}
-                {MESH_EDGES.map((edge) => {
+                {/* Base & Air-Drop Reserve Mesh Links */}
+                {[...MESH_EDGES, ...routes.dynamicEdges].map((edge) => {
                   const p1 = customPositions[edge.from];
                   const p2 = customPositions[edge.to];
                   if (!p1 || !p2) return null;
@@ -976,6 +1139,71 @@ export const MeshSimulatorSection: React.FC<MeshSimulatorSectionProps> = ({
                       >
                         {isDisabled ? 'FLOODED' : node.zone}
                       </text>
+                    </g>
+                  );
+                })}
+                {/* Air-Dropped Draggable Reserve Relay Buoys */}
+                {reserveBuoys.map((buoy) => {
+                  const pos = customPositions[buoy.id] ?? { x: buoy.x, y: buoy.y };
+                  const isActive = activeNodeSet.has(buoy.id);
+                  const isDragging = draggingId === buoy.id;
+                  return (
+                    <g
+                      key={buoy.id}
+                      transform={`translate(${pos.x}, ${pos.y})`}
+                      onPointerDown={(e) => handleNodePointerDown(e, buoy.id)}
+                      onPointerMove={(e) => handleNodePointerMove(e, buoy.id)}
+                      onPointerUp={(e) => handleNodePointerUp(e, buoy.id)}
+                      className={`touch-none ${
+                        isDragging ? 'cursor-grabbing' : 'cursor-grab'
+                      }`}
+                    >
+                      <motion.g
+                        initial={{ opacity: 0, y: -32 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ type: 'spring', stiffness: 280, damping: 18 }}
+                      >
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r="38"
+                          fill="#10B981"
+                          fillOpacity="0.1"
+                          stroke="#10B981"
+                          strokeOpacity="0.4"
+                          strokeWidth="1"
+                          strokeDasharray="3 3"
+                        />
+                        <circle
+                          cx="0"
+                          cy="0"
+                          r={isDragging ? 17 : 15}
+                          fill={isActive ? '#10B981' : '#2B3270'}
+                          stroke="#FFFFFF"
+                          strokeWidth="3"
+                        />
+                        <text
+                          x="0"
+                          y="3.5"
+                          textAnchor="middle"
+                          fill="#FFFFFF"
+                          fontSize="9.5"
+                          fontWeight="800"
+                          fontFamily="JetBrains Mono, monospace"
+                        >
+                          {buoy.id}
+                        </text>
+                        <text
+                          x="0"
+                          y="27"
+                          textAnchor="middle"
+                          fill="#065F46"
+                          fontSize="8.5"
+                          fontWeight="800"
+                        >
+                          RESERVE RELAY
+                        </text>
+                      </motion.g>
                     </g>
                   );
                 })}
